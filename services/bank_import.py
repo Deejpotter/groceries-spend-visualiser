@@ -16,6 +16,7 @@ DEFAULT_MERCHANT_PATTERNS = [
     ("coles", "Coles"),
     ("aldi", "ALDI"),
     ("iga", "IGA"),
+    ("ritchies", "IGA"),  # Ritchies IGA bills as "RITCHIES <suburb>", no "IGA"
     ("foodland", "Foodland"),
     ("drakes", "Drakes"),
     ("foodworks", "Foodworks"),
