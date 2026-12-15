@@ -108,23 +108,64 @@ def _bank_coverage(rows: List[Dict]) -> Dict[str, tuple]:
     return {store: (min(v) - timedelta(days=BANK_SETTLE_DAYS), max(v)) for store, v in days.items()}
 
 
+def _unmatched_instore_baskets(rows: List[Dict], pending: set, replaced: set) -> set:
+    """In-store receipt baskets with no bank payment for exactly their total.
+
+    A paper receipt's total is what the card was charged, so its bank payment
+    has the same store and amount, posted within BANK_SETTLE_DAYS. No such
+    payment means the bank feed can't see it (cash, or a card on an account
+    that isn't synced), and the receipt is the only record of that money.
+    Each bank payment matches one receipt at most. Online invoices are left
+    out: delivery fees and refunds mean they rarely equal the charge.
+    """
+    totals: Dict[tuple, float] = defaultdict(float)
+    dates: Dict[tuple, date] = {}
+    for r in rows:
+        key = _basket_key(r)
+        if _is_bank(r) or r.get("channel") != "instore" or key in replaced:
+            continue
+        totals[key] += float(r["line_total"] or 0)
+        day = _as_date(r["order_date"])
+        if day:
+            dates[key] = day
+    payments: Dict[tuple, List[date]] = defaultdict(list)
+    for i, r in enumerate(rows):
+        day = _as_date(r["order_date"])
+        if _is_bank(r) and i not in pending and day:
+            payments[(r.get("store") or "", round(float(r["line_total"] or 0), 2))].append(day)
+    unmatched = set()
+    for key in sorted(dates, key=lambda k: dates[k]):
+        day = dates[key]
+        candidates = payments.get((key[0], round(totals[key], 2)), [])
+        match = next((d for d in sorted(candidates) if 0 <= (d - day).days <= BANK_SETTLE_DAYS), None)
+        if match is None:
+            unmatched.add(key)
+        else:
+            candidates.remove(match)
+    return unmatched
+
+
 def mark_counted(purchases: Iterable[Dict]) -> List[Dict]:
     """Copy rows, adding ``counted`` (money) and ``itemised`` (a real product line).
 
     The bank is the record of what was paid, so inside a store's bank coverage
     its payments are the money and invoices only supply product detail. Outside
     it (older invoices, or ones newer than the last sync) invoices are the money.
+    An in-store receipt with no bank payment for its exact total is money too:
+    the bank never saw it (cash, or an unsynced card).
     """
     rows = list(purchases)
     replaced = _replaced_baskets(rows)
     pending = _pending_bank_rows(rows)
     coverage = _bank_coverage(rows)
+    unmatched = _unmatched_instore_baskets(rows, pending, replaced)
     marked = []
     for i, r in enumerate(rows):
         bank = _is_bank(r)
         day = _as_date(r["order_date"])
         span = coverage.get(r.get("store") or "")
-        covered = bool(span and day and span[0] <= day <= span[1])
+        covered = (bool(span and day and span[0] <= day <= span[1])
+                   and _basket_key(r) not in unmatched)
         is_replaced = not bank and _basket_key(r) in replaced
         marked.append({
             **r,
