@@ -84,6 +84,11 @@ def test_ste_supermarket_is_groceries():
     assert classify_merchant("STE SUPERMARKET DANDENONG", DEFAULT_MERCHANT_PATTERNS) == "STE Supermarket"
 
 
+def test_ritchies_is_iga():
+    from services.bank_import import DEFAULT_MERCHANT_PATTERNS, classify_merchant
+    assert classify_merchant("RITCHIES SEAFORD SEAFORD AU", DEFAULT_MERCHANT_PATTERNS) == "IGA"
+
+
 def test_restamp_grocery_follows_current_patterns():
     from services.bank_import import DEFAULT_MERCHANT_PATTERNS, restamp_grocery
     rows = [make_txn("2026-10-01", 30, "ALDIMOBILE AU", status="grocery"),
