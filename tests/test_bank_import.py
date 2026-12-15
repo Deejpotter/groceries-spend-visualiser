@@ -163,7 +163,7 @@ def test_force_import_duplicate(db):
 def test_merchant_patterns_from_settings(db):
     assert load_merchant_patterns(db) == [
         ("woolworths", "Woolworths"), ("coles", "Coles"),
-        ("aldi", "ALDI"), ("iga", "IGA"), ("foodland", "Foodland"),
+        ("aldi", "ALDI"), ("iga", "IGA"), ("ritchies", "IGA"), ("foodland", "Foodland"),
         ("drakes", "Drakes"), ("foodworks", "Foodworks"),
         ("spar", "Spar"), ("costco", "Costco"), ("ste supermarket", "STE Supermarket"),
     ]
