@@ -347,6 +347,48 @@ def test_invoice_just_before_first_bank_row_is_that_payment():
     assert stats["total_spend"] == 51.0
 
 
+def _receipt(day, basket, name, total, store="ALDI"):
+    return _line(day, basket, name, total, store=store, channel="instore")
+
+
+def test_instore_receipt_with_matching_bank_payment_counts_once():
+    stats = analyze_purchases([
+        _bank("2026-10-01", "a", 9.0, store="ALDI"),
+        _receipt("2026-10-27", "aldi-1", "Milk", 30.0), _receipt("2026-10-27", "aldi-1", "Bread", 24.87),
+        _bank("2026-10-27", "b", 54.87, store="ALDI"),
+        _bank("2026-11-30", "c", 9.0, store="ALDI"),
+    ])
+    assert stats["total_spend"] == 72.87
+    assert stats["total_items"] == 2
+
+
+def test_instore_receipt_the_bank_never_saw_still_counts():
+    # Inside bank coverage, but no payment for its total: cash or an unsynced card.
+    stats = analyze_purchases([
+        _bank("2026-10-01", "a", 9.0, store="ALDI"),
+        _receipt("2026-10-11", "aldi-1", "Milk", 23.74),
+        _bank("2026-10-14", "b", 29.18, store="ALDI"),
+    ])
+    assert stats["total_spend"] == 61.92
+
+
+def test_one_bank_payment_matches_one_receipt():
+    stats = analyze_purchases([
+        _bank("2026-10-01", "a", 9.0, store="ALDI"),
+        _receipt("2026-10-11", "aldi-1", "Milk", 5.0), _receipt("2026-10-11", "aldi-2", "Milk", 5.0),
+        _bank("2026-10-11", "b", 5.0, store="ALDI"),
+    ])
+    assert stats["total_spend"] == 19.0
+
+
+def test_online_invoice_inside_coverage_never_counts_without_a_match():
+    # Delivery fees and refunds mean online totals rarely equal the charge.
+    stats = analyze_purchases([
+        _line("2026-03-02", "1_1", "Milk", 50.0, channel="online"), _bank("2026-03-04", "a", 52.0),
+    ])
+    assert stats["total_spend"] == 52.0
+
+
 def test_bank_coverage_is_per_store():
     stats = analyze_purchases([
         _line("2026-03-05", "c1", "Milk", 12.0, store="Coles"),
